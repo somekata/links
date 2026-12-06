@@ -55,11 +55,10 @@ button{font-family:inherit;cursor:pointer;border:0;color:inherit}
 #shopBtn{flex:0 0 auto;min-width:84px;height:44px;border-radius:12px;background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#3a2300;font-weight:800;font-size:14px;box-shadow:0 4px 14px rgba(245,158,11,.35);touch-action:none}
 #shopBtn b{margin-left:4px;font-size:15px}
 #shopBtn.afford{animation:pulse 1s infinite}
-#shopTip{position:absolute;top:8px;right:8px;z-index:6;max-width:260px;padding:9px 12px;border-radius:12px;background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#3a2300;font-weight:800;font-size:13px;line-height:1.4;box-shadow:0 6px 18px rgba(0,0,0,.35);opacity:0;pointer-events:none;transform:translateY(-6px)}
-#shopTip::before{content:"";position:absolute;top:-8px;right:30px;border:8px solid transparent;border-top:0;border-bottom-color:#fbbf24}
+#shopTip{position:absolute;top:8px;right:8px;z-index:6;max-width:260px;padding:9px 12px;border-radius:12px;background:linear-gradient(135deg,rgba(251,191,36,.85),rgba(245,158,11,.85));color:#2a1800;font-weight:800;font-size:13px;line-height:1.4;box-shadow:0 6px 18px rgba(0,0,0,.25);opacity:0;pointer-events:none;transform:translateY(-6px)}
+#shopTip::before{content:"";position:absolute;top:-8px;right:30px;border:8px solid transparent;border-top:0;border-bottom-color:rgba(251,191,36,.85)}
 #shopTip small{display:block;font-size:11px;font-weight:700;opacity:.8}
-#shopTip.show{pointer-events:auto;animation:tipin 6s ease forwards}
-@keyframes tipin{0%{opacity:0;transform:translateY(-6px)}6%,86%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-4px);pointer-events:none}}
+#shopTip.show{pointer-events:auto}
 
 /* stage */
 #stage{flex:1;min-height:0;position:relative;display:flex;align-items:stretch;justify-content:center;touch-action:none}
@@ -1201,6 +1200,28 @@ function banner(t, s) {
   b.querySelector('.t').textContent = t; b.querySelector('.s').textContent = s || '';
   b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
 }
+let tipTimer = 0;
+function showShopTip(n) {   // 1回目：コイン貯まった（10秒）／5秒後もまだ買えるなら2回目：アイテム増強（6秒）
+  const t = $('shopTip'); clearTimeout(tipTimer);
+  t.innerHTML = n === 1 ? '🛒 コインが貯まったよ！<small>ショップでパワーアップできるよ！<br>↑ 🛒をタップ</small>' : '🛒 アイテムを増強できるよ！<small>威力・速射・ライフなどを強化しよう<br>↑ 🛒をタップ</small>';
+  const D = (n === 1 ? 10 : 6) * 1000, o = ms => ms / D;   // 最初の1秒は濃く(80%)→半透明(40%)→消える
+  t.getAnimations().forEach(a => a.cancel()); t.classList.add('show');
+  const an = t.animate([
+    { opacity: 0, transform: 'translateY(-6px)', offset: 0 },
+    { opacity: .8, transform: 'none', offset: o(200) },
+    { opacity: .8, transform: 'none', offset: o(1200) },
+    { opacity: .4, offset: o(1700) },
+    { opacity: .4, offset: o(D - 800) },
+    { opacity: 0, transform: 'translateY(-4px)', offset: 1 }], { duration: D, fill: 'forwards' });
+  an.onfinish = () => { if (t.getAnimations().length <= 1) t.classList.remove('show'); };
+  // 1回目は5秒後、2回目以降は表示が終わって4秒後に、まだ買えるコインがあれば繰り返す
+  const again = () => {
+    if (!G || shopInGame || !canAfford()) return;
+    if (G.state === 'play') showShopTip(2); else if (G.state === 'pause') tipTimer = setTimeout(again, 1000);   // 一時停止中は待つ
+  };
+  tipTimer = setTimeout(again, n === 1 ? 5000 : 10000);
+}
+function hideShopTip() { clearTimeout(tipTimer); const t = $('shopTip'); t.getAnimations().forEach(a => a.cancel()); t.classList.remove('show'); }
 function updateHud() {
   if (!G) return;
   $('hWave').textContent = 'WAVE ' + G.wave;
@@ -1210,9 +1231,8 @@ function updateHud() {
   if (!G.ta) $('hLives').innerHTML = '<span style="color:var(--bad)">' + '♥'.repeat(Math.max(0, G.lives)) + '</span><span style="color:var(--muted);opacity:.45">' + '♥'.repeat(Math.max(0, C.LIVES - G.lives)) + '</span>';
   $('coins').textContent = G.coins;
   { const af = canAfford(); $('shopBtn').classList.toggle('afford', af);
-    if (af && !G.prevAf && (G.tipN = G.tipN || 0) < 3 && G.state === 'play') {
-      G.tipN++; const t = $('shopTip'); t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
-    }
+    if (af && !G.prevAf && G.state === 'play') showShopTip(1);
+    if (!af && G.prevAf) hideShopTip();
     G.prevAf = af; }
   updateTray();
 }
@@ -1540,7 +1560,7 @@ function update(dt) {
       }
     } else if (b.type === 'bomb') {
       b.age += dt; b.y += b.vy * dt;
-      if (b.age >= b.fuse || b.y < 50 || nearest(b.x, b.y, 8 * sm)) { explode(b); remove = true; }
+      if (b.age >= b.fuse || b.y < 50 || nearest(b.x, b.y, 14 * sm)) { explode(b); remove = true; }
     } else if (b.type === 'wave') {
       b.R += b.v * dt;
       if (b.R > b.maxR) remove = true;
@@ -1793,14 +1813,14 @@ function drawProjectiles() {
       ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(b.x, b.y, 3 * sm, 0, 6.28); ctx.fill(); ctx.stroke();
     } else if (b.type === 'bomb') {
-      const a = Math.min(1, b.age / 0.7), r = (7 + 5 * a) * sm;
+      const a = Math.min(1, b.age / 0.7), r = (7 + 5 * a) * sm * 2;   // 2倍の大きさ
       ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.globalAlpha = 0.45 + 0.55 * Math.abs(Math.sin(b.age * 26));
-      ctx.beginPath(); ctx.arc(b.x, b.y, r + 4 + a * 7, 0, 6.28); ctx.stroke(); ctx.globalAlpha = 1;   // 溜めのリング
+      ctx.beginPath(); ctx.arc(b.x, b.y, r + 6 + a * 9, 0, 6.28); ctx.stroke(); ctx.globalAlpha = 1;   // 溜めのリング
       ctx.fillStyle = '#2b2f3a'; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, 6.28); ctx.fill();
       ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(b.x - r * 0.3, b.y - r * 0.3, r * 0.28, 0, 6.28); ctx.fill();
       ctx.strokeStyle = '#cfd8dc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(b.x + r * 0.5, b.y - r * 0.8); ctx.lineTo(b.x + r * 0.95, b.y - r * 1.35); ctx.stroke();
-      ctx.fillStyle = Math.sin(b.age * 40) > 0 ? '#ffe27a' : '#ff9a3c'; ctx.beginPath(); ctx.arc(b.x + r * 0.95, b.y - r * 1.4, 2.5 + 2 * a, 0, 6.28); ctx.fill();
+      ctx.fillStyle = Math.sin(b.age * 40) > 0 ? '#ffe27a' : '#ff9a3c'; ctx.beginPath(); ctx.arc(b.x + r * 0.95, b.y - r * 1.4, 4 + 3 * a, 0, 6.28); ctx.fill();
     } else if (b.type === 'wave') {
       const fade = Math.max(0, 1 - Math.max(0, b.R - b.maxR * 0.7) / (b.maxR * 0.3)) * (b.weak ? 0.45 + 0.35 * Math.sin(b.R * 0.5) : 1);
       ctx.lineCap = 'round';
@@ -2090,8 +2110,8 @@ function drawKidneyModal() {   // 腎機能が悪いとき：半透明のモー�
   let cx = C.W * 0.5 - 6, cy = C.H * 0.4, sc = 1, al = 1;
   const ap = clamp(m.t / 0.22, 0, 1); sc = 0.85 + 0.15 * (1 - Math.pow(1 - ap, 3)); al = ap;
   if (m.leave > 0) { const p = clamp(m.leave / 0.5, 0, 1), v = p * p, gx = C.W - 15, gy = 120 + 230 - 230 * clamp(e / 100, 0, 1); cx += (gx - cx) * v; cy += (gy - cy) * v; sc *= 1 - 0.85 * v; al *= 1 - v; }
-  const jit = (lv >= 3 && !REDUCE_MOTION) ? rnd(-1.2, 1.2) : 0;
-  ctx.save(); ctx.translate(cx + jit, cy); ctx.scale(sc, sc); ctx.globalAlpha = 0.86 * al;
+  const jit = (lv >= 3 && !REDUCE_MOTION) ? rnd(-1.2, 1.2) : 0, KZ = Math.min(1.45, (C.W - 14) / pw);   // 大きく（約2倍の面積）
+  ctx.save(); ctx.translate(cx + jit, cy); ctx.scale(sc * KZ, sc * KZ); ctx.globalAlpha = 0.86 * al;
   const x0 = -pw / 2, y0 = -ph / 2;
   ctx.shadowColor = col; ctx.shadowBlur = lv >= 3 ? 18 + 8 * (REDUCE_MOTION ? 0 : Math.sin(G.t * 9)) : 10;
   ctx.fillStyle = 'rgba(10,16,34,.58)'; rr(x0, y0, pw, ph, 16); ctx.fill();
@@ -2117,25 +2137,25 @@ function drawOrgans(y0, h, w) {   // 半透明の腎臓／血小板：現れて�
   if (G.gpP > 0) edge(C.W - 46, G.gpP);
   G.organs.forEach(o => {
     const kd = o.k === 'k', tx = (kd ? C.W - 19 : C.W - 46) + w / 2, frac = kd ? G.egfr / 100 : G.plt / C.PLT_START;
-    const ty = y0 + h - h * clamp(frac, 0, 1), sx = C.W - 112, sy = kd ? y0 + 62 : y0 + 158, t = o.t;
+    const Z = 2, ty = y0 + h - h * clamp(frac, 0, 1), sx = C.W - 118, sy = kd ? y0 + 70 : y0 + 200, t = o.t;
     let x = sx, y = sy, s = 1, a = 0.42;
     if (t < 0.3) { const u = t / 0.3; s = 0.7 + 0.3 * u; a = 0.42 * u; }
     else if (t < 0.7) { y = sy - Math.sin((t - 0.3) / 0.4 * Math.PI) * 3; }
     else { const v = Math.pow(clamp((t - 0.7) / (ORG_T - 0.7), 0, 1), 2); if (!REDUCE_MOTION) { x = sx + (tx - sx) * v; y = sy + (ty - sy) * v; } s = 1 - 0.75 * v; a = 0.42 * (1 - 0.6 * v); }
     ctx.save(); ctx.globalAlpha = a;
-    const gl = ctx.createRadialGradient(x, y, 2, x, y, 46 * s); gl.addColorStop(0, kd ? 'rgba(255,120,100,.55)' : 'rgba(255,100,160,.55)'); gl.addColorStop(1, 'rgba(255,100,100,0)');
-    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y, 46 * s, 0, 6.28); ctx.fill();
-    if (kd) drawKidneyArt(x, y, 60 * s, 68 * s, false, o.dmg);
+    const gl = ctx.createRadialGradient(x, y, 2, x, y, 46 * Z * s); gl.addColorStop(0, kd ? 'rgba(255,120,100,.55)' : 'rgba(255,100,160,.55)'); gl.addColorStop(1, 'rgba(255,100,100,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y, 46 * Z * s, 0, 6.28); ctx.fill();
+    if (kd) drawKidneyArt(x, y, 60 * Z * s, 68 * Z * s, false, o.dmg);
     else {
       const n = clamp(Math.round(5 - o.dmg * 3), 2, 5), P = [[-13, 5], [0, 9], [13, 4], [-6, -7], [8, -8]];
       P.forEach(([dx, dy], i) => {
-        const px = x + dx * 1.45 * s, py = y + dy * 1.45 * s, r = 8.5 * s;
+        const px = x + dx * 1.45 * Z * s, py = y + dy * 1.45 * Z * s, r = 8.5 * Z * s;
         if (i < n) { const g = ctx.createRadialGradient(px - r * .3, py - r * .3, 1, px, py, r); g.addColorStop(0, '#f9a8d4'); g.addColorStop(1, '#be185d'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, r, 0, 6.28); ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(60,0,30,.6)'; ctx.stroke(); }
         else { ctx.setLineDash([3, 3]); ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.arc(px, py, r, 0, 6.28); ctx.stroke(); ctx.setLineDash([]); }   // 減った分は点線
       });
     }
-    ctx.font = '800 11px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,14,30,.8)'; ctx.fillStyle = '#fff';
-    if (t < 0.8) { const lb = kd ? '腎臓にダメージ' : '血小板が減少'; ctx.strokeText(lb, x, y + 40 * s); ctx.fillText(lb, x, y + 40 * s); }
+    ctx.font = '900 21px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(8,14,30,.9)'; ctx.fillStyle = '#fff';
+    if (t < 0.8) { const lb = kd ? '腎臓にダメージ' : '血小板が減少'; ctx.globalAlpha = Math.min(1, t / 0.2) * 0.95; ctx.strokeText(lb, x, y + 74 * s); ctx.fillText(lb, x, y + 74 * s); }
     ctx.restore();
   });
 }
@@ -2233,7 +2253,7 @@ function pause() {
   show('ovPause', true);
 }
 function resume() { show('ovPause', false); if (G && G.state === 'pause') G.state = 'play'; last = performance.now(); }
-function toTitle() { clearTimeout(autoTimer); show('ovPause', false); show('ovResult', false); show('ovShop', false); show('ovTitle', true); if (G) G.state = 'title'; }
+function toTitle() { clearTimeout(autoTimer); hideShopTip(); show('ovPause', false); show('ovResult', false); show('ovShop', false); show('ovTitle', true); if (G) G.state = 'title'; }
 function startGame() {
   clearTimeout(autoTimer);
   show('ovTitle', false); show('ovResult', false); show('ovPause', false);
@@ -2450,7 +2470,7 @@ let shopInGame = false, reportInGame = false;
 function openShop() {
   if (!G || G.state !== 'play') return;
   G.state = 'pause'; shopInGame = true; endPointer(null); keys.space = keys.left = keys.right = false;
-  $('shopTip').classList.remove('show'); renderShop(); show('ovShop', true); $('ovShop').querySelector('.scroll').scrollTop = 0;
+  hideShopTip(); renderShop(); show('ovShop', true); $('ovShop').querySelector('.scroll').scrollTop = 0;
 }
 function closeShop() { show('ovShop', false); if (shopInGame && G && G.state === 'pause') { G.state = 'play'; last = performance.now(); } shopInGame = false; }
 /* ================= タブ・テーマ ================= */
