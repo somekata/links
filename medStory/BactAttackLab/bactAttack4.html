@@ -55,6 +55,11 @@ button{font-family:inherit;cursor:pointer;border:0;color:inherit}
 #shopBtn{flex:0 0 auto;min-width:84px;height:44px;border-radius:12px;background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#3a2300;font-weight:800;font-size:14px;box-shadow:0 4px 14px rgba(245,158,11,.35);touch-action:none}
 #shopBtn b{margin-left:4px;font-size:15px}
 #shopBtn.afford{animation:pulse 1s infinite}
+#shopTip{position:absolute;top:8px;right:8px;z-index:6;max-width:260px;padding:9px 12px;border-radius:12px;background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#3a2300;font-weight:800;font-size:13px;line-height:1.4;box-shadow:0 6px 18px rgba(0,0,0,.35);opacity:0;pointer-events:none;transform:translateY(-6px)}
+#shopTip::before{content:"";position:absolute;top:-8px;right:30px;border:8px solid transparent;border-top:0;border-bottom-color:#fbbf24}
+#shopTip small{display:block;font-size:11px;font-weight:700;opacity:.8}
+#shopTip.show{pointer-events:auto;animation:tipin 6s ease forwards}
+@keyframes tipin{0%{opacity:0;transform:translateY(-6px)}6%,86%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-4px);pointer-events:none}}
 
 /* stage */
 #stage{flex:1;min-height:0;position:relative;display:flex;align-items:stretch;justify-content:center;touch-action:none}
@@ -293,6 +298,7 @@ table.rk{min-width:0}
     <div id="field">
       <canvas id="cv"></canvas>
       <div id="toast"></div>
+      <div id="shopTip">🛒 コインが貯まったよ！<small>ショップでパワーアップできるよ！<br>↑ 🛒をタップ</small></div>
       <div id="banner"><div class="t"></div><div class="s"></div></div>
       <button id="restBtn">😴 安静にする</button>
       <div id="itemTray"><button id="itFreeze" type="button"></button><button id="itStrike" type="button"></button></div>
@@ -485,6 +491,7 @@ table.rk{min-width:0}
           <li><b>MEPM</b>は撃ち続けると約10秒で<b>ガス欠</b>になり、2秒間使えません（再開時は残り25%）。ボタンのメーターで残量が分かります。</li>
           <li>eGFRや血小板が危ないときは、その薬（VCM・COL・LZD）しか効かない敵は出にくくなります。</li>
           <li>敵を倒すと<b>コイン</b>がもらえます。<b>ショップ</b>で<b>威力</b>と<b>速射</b>を5段階まで強化できます（威力が上がると弾が大きく、強く光ります）。</li>
+          <li>💡 <b>スコア（コイン）が貯まったら、ショップでパワーアップできるよ！</b> 画面上の黄色い <span style="display:inline-block;padding:1px 9px;border-radius:8px;background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#3a2300;font-weight:800">🛒</span> ボタン（PC：Sキー）をタップ。買えるようになるとボタンがぴくぴく光ります。</li>
           <li>画面上のメーターで、使った抗菌薬の<b>AWaRe分類の比率</b>と<b>DASC</b>がプレイ中にわかります。</li>
         </ul>
       </div>
@@ -1202,7 +1209,11 @@ function updateHud() {
   else $('hLives').classList.remove('timer', 'warn');
   if (!G.ta) $('hLives').innerHTML = '<span style="color:var(--bad)">' + '♥'.repeat(Math.max(0, G.lives)) + '</span><span style="color:var(--muted);opacity:.45">' + '♥'.repeat(Math.max(0, C.LIVES - G.lives)) + '</span>';
   $('coins').textContent = G.coins;
-  $('shopBtn').classList.toggle('afford', canAfford());
+  { const af = canAfford(); $('shopBtn').classList.toggle('afford', af);
+    if (af && !G.prevAf && (G.tipN = G.tipN || 0) < 3 && G.state === 'play') {
+      G.tipN++; const t = $('shopTip'); t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
+    }
+    G.prevAf = af; }
   updateTray();
 }
 function updateRest() {
@@ -2439,7 +2450,7 @@ let shopInGame = false, reportInGame = false;
 function openShop() {
   if (!G || G.state !== 'play') return;
   G.state = 'pause'; shopInGame = true; endPointer(null); keys.space = keys.left = keys.right = false;
-  renderShop(); show('ovShop', true); $('ovShop').querySelector('.scroll').scrollTop = 0;
+  $('shopTip').classList.remove('show'); renderShop(); show('ovShop', true); $('ovShop').querySelector('.scroll').scrollTop = 0;
 }
 function closeShop() { show('ovShop', false); if (shopInGame && G && G.state === 'pause') { G.state = 'play'; last = performance.now(); } shopInGame = false; }
 /* ================= タブ・テーマ ================= */
@@ -2626,6 +2637,7 @@ $('tabGame').addEventListener('click', () => renderReport('game'));
 $('tabCum').addEventListener('click', () => renderReport('cum'));
 $('btnShopClose').addEventListener('click', closeShop);
 $('shopBtn').addEventListener('pointerdown', ev => { ev.preventDefault(); openShop(); });
+$('shopTip').addEventListener('pointerdown', ev => { ev.preventDefault(); openShop(); });
 $('mLeft').addEventListener('pointerdown', ev => { ev.preventDefault(); setTab('stat'); });
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); setTab(b.dataset.tab); }));
 $('themeBtn').addEventListener('pointerdown', ev => { ev.preventDefault(); applyTheme(theme === 'dark' ? 'light' : 'dark'); });
@@ -2635,7 +2647,7 @@ buildZukan(); buildWeapons(); buildLinks();
 loadImages();
 G = null;
 requestAnimationFrame(loop);
-window.__BA = { loadScores, playerName, setMode, setType, setDur, openPre, finishGame, TA, sfx, SND, isLocked, setTab, applyTheme, C, get G() { return G; }, startGame, openShop, closeShop, fire: () => fire(), startWave: w => startWave(w), spawnEnemy: () => spawnEnemy(), update: dt => G && update(dt), calcReport, DRUGS, EN, COVER, bestFor, setAssist, renderRanking, stageForWave, maxConcurrent, doRest };
+window.__BA = { updateHud, loadScores, playerName, setMode, setType, setDur, openPre, finishGame, TA, sfx, SND, isLocked, setTab, applyTheme, C, get G() { return G; }, startGame, openShop, closeShop, fire: () => fire(), startWave: w => startWave(w), spawnEnemy: () => spawnEnemy(), update: dt => G && update(dt), calcReport, DRUGS, EN, COVER, bestFor, setAssist, renderRanking, stageForWave, maxConcurrent, doRest };
 })();
 </script>
 </body>
